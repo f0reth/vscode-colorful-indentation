@@ -2,13 +2,10 @@ import type * as vscode from "vscode";
 
 export type IndicatorStyle = "classic" | "light";
 
-export interface BuildIndentOptions {
+export interface DecorationsOptions {
   tabSize: number;
   colorCount: number;
   colorOnWhiteSpaceOnly: boolean;
-}
-
-export interface DecorationsOptions extends BuildIndentOptions {
   skipAllErrors: boolean;
   ignoreLinePatterns: RegExp[];
   hasTabmix: boolean;

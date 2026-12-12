@@ -1,79 +1,77 @@
 import * as assert from "node:assert";
 
-import { logger, parseIgnoreLinePatterns } from "../../config";
+import pkg from "../../../package.json";
+import { CONFIG_SECTION, DEFAULTS, logger, parseIgnoreLinePatterns } from "../../config";
 
 suite("parseIgnoreLinePatterns", () => {
   test("empty array returns empty array", () => {
     assert.deepStrictEqual(parseIgnoreLinePatterns([]), []);
   });
 
-  test("RegExp passthrough", () => {
-    const re = /abc/;
-    const result = parseIgnoreLinePatterns([re]);
-    assert.strictEqual(result.length, 1);
-    assert.strictEqual(result[0], re);
+  test("slash-delimited string becomes a global RegExp", () => {
+    const [re] = parseIgnoreLinePatterns(["/abc/"]);
+    assert.ok(re instanceof RegExp);
+    assert.strictEqual(re.source, "abc");
+    assert.strictEqual(re.flags, "g");
   });
 
-  test("string with slashes becomes RegExp", () => {
-    const result = parseIgnoreLinePatterns(["/abc/"]);
-    assert.strictEqual(result.length, 1);
-    assert.ok(result[0] instanceof RegExp);
-    assert.strictEqual(result[0].source, "abc");
-    assert.strictEqual(result[0].flags, "");
+  test("flags are preserved", () => {
+    const [re] = parseIgnoreLinePatterns(["/abc/gi"]);
+    assert.strictEqual(re.source, "abc");
+    assert.strictEqual(re.flags, "gi");
   });
 
-  test("string with flags preserves flags", () => {
-    const result = parseIgnoreLinePatterns(["/abc/gi"]);
-    assert.strictEqual(result.length, 1);
-    assert.strictEqual(result[0].source, "abc");
-    assert.ok(result[0].flags.includes("g"));
-    assert.ok(result[0].flags.includes("i"));
+  test("m flag is preserved and g is added", () => {
+    const [re] = parseIgnoreLinePatterns(["/ /m"]);
+    assert.strictEqual(re.source, " ");
+    assert.strictEqual(re.flags, "gm");
   });
 
-  test("string with g flag is stateful (lastIndex)", () => {
-    const result = parseIgnoreLinePatterns(["/abc/g"]);
-    assert.strictEqual(result.length, 1);
-    assert.ok(result[0].flags.includes("g"));
+  test("plain string without slashes becomes a global RegExp", () => {
+    const [re] = parseIgnoreLinePatterns(["abc"]);
+    assert.strictEqual(re.source, "abc");
+    assert.strictEqual(re.flags, "g");
   });
 
-  test("plain string without slashes becomes RegExp", () => {
-    const result = parseIgnoreLinePatterns(["abc"]);
-    assert.strictEqual(result.length, 1);
-    assert.ok(result[0] instanceof RegExp);
-    assert.strictEqual(result[0].source, "abc");
+  test("surrounding spaces in the pattern are preserved", () => {
+    const [re] = parseIgnoreLinePatterns(["/  a  /"]);
+    assert.strictEqual(re.source, "  a  ");
   });
 
-  test("invalid regex pattern is excluded and console.warn called", () => {
+  test("invalid pattern is excluded and a warning is logged", () => {
     const warnings: string[] = [];
     const origWarn = logger.warn;
     logger.warn = (msg: string) => warnings.push(msg);
     try {
-      const result = parseIgnoreLinePatterns(["[invalid"]);
-      assert.strictEqual(result.length, 0);
-      assert.ok(warnings.length > 0);
+      assert.deepStrictEqual(parseIgnoreLinePatterns(["[invalid", "/ok/"]).length, 1);
+      assert.strictEqual(warnings.length, 1);
     } finally {
       logger.warn = origWarn;
     }
   });
 
-  test("mixed array of RegExp, slash string, plain string", () => {
-    const result = parseIgnoreLinePatterns([/a/, "/b/", "c"]);
-    assert.strictEqual(result.length, 3);
-    for (const r of result) {
-      assert.ok(r instanceof RegExp);
+  test("default patterns parse", () => {
+    assert.strictEqual(
+      parseIgnoreLinePatterns(DEFAULTS.ignoreLinePatterns).length,
+      DEFAULTS.ignoreLinePatterns.length,
+    );
+  });
+});
+
+suite("DEFAULTS", () => {
+  const { properties }: { properties: Record<string, { default: unknown }> } =
+    pkg.contributes.configuration;
+
+  test("match the defaults declared in package.json", () => {
+    for (const [key, value] of Object.entries(DEFAULTS)) {
+      const property = properties[`${CONFIG_SECTION}.${key}`];
+      assert.ok(property, `${key} is not declared in package.json`);
+      assert.deepStrictEqual(property.default, value, key);
     }
   });
 
-  test("string with surrounding spaces in pattern preserves them", () => {
-    const result = parseIgnoreLinePatterns(["/  a  /"]);
-    assert.strictEqual(result.length, 1);
-    assert.strictEqual(result[0].source, "  a  ");
-  });
-
-  test("string with m flag", () => {
-    const result = parseIgnoreLinePatterns(["/ /m"]);
-    assert.strictEqual(result.length, 1);
-    assert.strictEqual(result[0].source, " ");
-    assert.ok(result[0].flags.includes("m"));
+  test("cover every setting declared in package.json", () => {
+    const declared = Object.keys(properties).map((k) => k.slice(CONFIG_SECTION.length + 1));
+    assert.deepStrictEqual(declared.toSorted(), Object.keys(DEFAULTS).toSorted());
   });
 });

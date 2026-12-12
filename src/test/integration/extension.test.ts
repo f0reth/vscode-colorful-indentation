@@ -2,22 +2,25 @@ import * as assert from "node:assert";
 
 import * as vscode from "vscode";
 
+import pkg from "../../../package.json";
+
+const EXTENSION_ID = `${pkg.publisher}.${pkg.name}`;
+
 suite("Extension lifecycle", () => {
   test("extension is present", () => {
-    const ext = vscode.extensions.getExtension("f0reth.vscode-indent-rainbow");
-    assert.ok(ext !== undefined);
+    assert.ok(vscode.extensions.getExtension(EXTENSION_ID));
   });
 
-  test("extension activates without throwing", async () => {
-    const ext = vscode.extensions.getExtension("f0reth.vscode-indent-rainbow");
-    if (ext && !ext.isActive) {
-      await ext.activate();
-    }
-    assert.ok(true);
+  test("extension activates", async () => {
+    const ext = vscode.extensions.getExtension(EXTENSION_ID);
+    assert.ok(ext);
+    await ext.activate();
+    assert.ok(ext.isActive);
   });
 
-  test("opening an empty text document does not throw", async () => {
+  test("opening and showing an empty text document does not throw", async () => {
     const doc = await vscode.workspace.openTextDocument({ content: "" });
-    assert.ok(doc !== undefined);
+    await vscode.window.showTextDocument(doc);
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
   });
 });

@@ -8,6 +8,7 @@
     "strict": true,
     "types": ["node", "vscode", "mocha"],
     "esModuleInterop": true,
+    "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
     "noEmit": true

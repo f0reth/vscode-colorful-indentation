@@ -1,96 +1,95 @@
 import * as vscode from "vscode";
 
-import type { BuildIndentOptions, DecorationsOptions, DecorationsResult } from "./types";
+import type { DecorationsOptions, DecorationsResult } from "./types";
 
-const TAB_RE = /\t/g;
+// matchAll copies the regex, so this shared instance keeps no state between calls.
+const INDENT_RE = /^[\t ]+/gm;
+const TAB = 9;
 
 function countTabs(s: string): number {
-  return s.length - s.replace(TAB_RE, "").length;
+  let count = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) === TAB) {
+      count++;
+    }
+  }
+  return count;
 }
 
-function buildIndentDecorations(
+/** matchAll requires the g flag; patterns such as /foo/ may lack it. */
+export function toGlobal(re: RegExp): RegExp {
+  return re.global ? re : new RegExp(re.source, `${re.flags}g`);
+}
+
+function collectIgnoredLines(
   document: vscode.TextDocument,
-  matchIndex: number,
-  matchText: string,
-  opts: BuildIndentOptions,
+  text: string,
+  patterns: RegExp[],
+): Set<number> {
+  const lines = new Set<number>();
+  // matchAll (unlike a manual exec loop) terminates for non-global patterns
+  // and advances past zero-length matches such as /^/gm.
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(toGlobal(pattern))) {
+      lines.add(document.positionAt(match.index).line);
+    }
+  }
+  return lines;
+}
+
+function pushIndentDecorations(
+  start: vscode.Position,
+  indent: string,
+  opts: DecorationsOptions,
   decorators: vscode.DecorationOptions[][],
 ): void {
   const { tabSize, colorCount, colorOnWhiteSpaceOnly } = opts;
-  const matchLength = matchText.length;
+  const { line, character } = start;
+  const { length } = indent;
   let colorIndex = 0;
   let pos = 0;
-  while (pos < matchLength) {
-    const startPos = document.positionAt(matchIndex + pos);
-    if (matchText[pos] === "\t") {
-      pos++;
-    } else {
-      pos += tabSize;
-    }
-    const endCharacter = colorOnWhiteSpaceOnly ? Math.min(pos, matchLength) : pos;
-    const endPos = new vscode.Position(startPos.line, endCharacter);
-    decorators[colorIndex % colorCount].push({ range: new vscode.Range(startPos, endPos) });
+  while (pos < length) {
+    const from = pos;
+    pos += indent[pos] === "\t" ? 1 : tabSize;
+    const to = colorOnWhiteSpaceOnly ? Math.min(pos, length) : pos;
+    decorators[colorIndex % colorCount].push({
+      range: new vscode.Range(line, character + from, line, character + to),
+    });
     colorIndex++;
   }
+}
+
+function wholeIndent(start: vscode.Position, indent: string): vscode.Range {
+  return new vscode.Range(start, start.translate(0, indent.length));
 }
 
 export function computeDecorations(
   document: vscode.TextDocument,
   opts: DecorationsOptions,
 ): DecorationsResult {
-  const {
-    tabSize,
-    colorCount,
-    skipAllErrors,
-    ignoreLinePatterns,
-    colorOnWhiteSpaceOnly,
-    hasTabmix,
-  } = opts;
-  const regEx = /^[\t ]+/gm;
+  const { tabSize, colorCount, skipAllErrors, ignoreLinePatterns, hasTabmix } = opts;
   const text = document.getText();
-  const ignoreLines = new Set<number>();
   const errorDecorator: vscode.DecorationOptions[] = [];
   const tabmixDecorator: vscode.DecorationOptions[] = [];
   const decorators: vscode.DecorationOptions[][] = Array.from({ length: colorCount }, () => []);
+  const ignoredLines = skipAllErrors
+    ? new Set<number>()
+    : collectIgnoredLines(document, text, ignoreLinePatterns);
 
-  let match: RegExpExecArray | null;
+  for (const match of text.matchAll(INDENT_RE)) {
+    const [indent] = match;
+    const start = document.positionAt(match.index);
+    const checkErrors = !skipAllErrors && !ignoredLines.has(start.line);
+    const tabCount = countTabs(indent);
+    const spaceCount = indent.length - tabCount;
 
-  if (!skipAllErrors) {
-    for (const ignorePattern of ignoreLinePatterns) {
-      let ignore: RegExpExecArray | null;
-      while ((ignore = ignorePattern.exec(text))) {
-        const pos = document.positionAt(ignore.index);
-        const line = document.lineAt(pos).lineNumber;
-        ignoreLines.add(line);
-      }
-    }
-  }
-
-  while ((match = regEx.exec(text))) {
-    const pos = document.positionAt(match.index);
-    const line = document.lineAt(pos).lineNumber;
-    const skip = skipAllErrors || ignoreLines.has(line);
-    const [matchText] = match;
-    const tabCount = countTabs(matchText);
-    const spaceCount = matchText.length - tabCount;
-    const measuredIndent = tabCount * tabSize + spaceCount;
-
-    const isTabmix = !skip && hasTabmix && tabCount > 0 && spaceCount > 0;
-    if (isTabmix) {
-      const startPos = document.positionAt(match.index);
-      const endPos = document.positionAt(match.index + matchText.length);
-      tabmixDecorator.push({ range: new vscode.Range(startPos, endPos) });
-    } else if (!skip && measuredIndent % tabSize !== 0) {
-      const startPos = document.positionAt(match.index);
-      const endPos = document.positionAt(match.index + matchText.length);
-      errorDecorator.push({ range: new vscode.Range(startPos, endPos) });
-    } else {
-      buildIndentDecorations(
-        document,
-        match.index,
-        matchText,
-        { tabSize, colorCount, colorOnWhiteSpaceOnly },
-        decorators,
-      );
+    if (checkErrors && hasTabmix && tabCount > 0 && spaceCount > 0) {
+      tabmixDecorator.push({ range: wholeIndent(start, indent) });
+    } else if (checkErrors && spaceCount % tabSize !== 0) {
+      // Measured width is tabCount * tabSize + spaceCount; tabs never misalign it.
+      errorDecorator.push({ range: wholeIndent(start, indent) });
+    } else if (colorCount > 0) {
+      pushIndentDecorations(start, indent, opts, decorators);
     }
   }
 

@@ -1,160 +1,86 @@
 import * as vscode from "vscode";
 
-import { createDecorationTypes, loadConfig } from "./config";
+import { CONFIG_SECTION, loadConfig } from "./config";
+import {
+  applyDecorations,
+  clearDecorations,
+  createDecorationTypes,
+  decorationTypeList,
+} from "./decoration-types";
 import { computeDecorations } from "./decorations";
+import { buildDecorationsOptions, isLanguageEnabled, resolveTabSize } from "./options";
+
+const RELOAD_MESSAGE =
+  "The VSCode window needs to reload for the changes to take effect. Would you like to reload the window now?";
+
+async function promptReload(): Promise<void> {
+  const reload = "Reload now";
+  const action = await vscode.window.showInformationMessage(RELOAD_MESSAGE, reload, "Later");
+  if (action === reload) {
+    await vscode.commands.executeCommand("workbench.action.reloadWindow");
+  }
+}
 
 export function activate(context: vscode.ExtensionContext) {
-  let doIt = false;
-  let clearMe = false;
-  let currentLanguageId: string | null = null;
-  let skipAllErrors = false;
-
-  let activeEditor = vscode.window.activeTextEditor;
-
   const cfg = loadConfig();
-  const {
-    errorColor,
-    tabmixColor,
-    colorOnWhiteSpaceOnly,
-    indicatorStyle,
-    lightIndicatorStyleLineWidth,
-    colors,
-    ignoreLinePatterns,
-  } = cfg;
+  const types = createDecorationTypes(cfg);
+  context.subscriptions.push(...decorationTypeList(types));
 
-  const errorDecorationType = vscode.window.createTextEditorDecorationType({
-    backgroundColor: errorColor,
-  });
+  // Whether an editor may still show decorations, so that typing in a
+  // disabled language does not clear them on every keystroke.
+  let decorated = false;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  context.subscriptions.push({ dispose: () => clearTimeout(timeout) });
 
-  const tabmixDecorationType =
-    "" !== tabmixColor
-      ? vscode.window.createTextEditorDecorationType({
-          backgroundColor: tabmixColor,
-        })
-      : null;
-
-  const decorationTypes = createDecorationTypes(
-    colors,
-    indicatorStyle,
-    lightIndicatorStyleLineWidth,
-  );
-
-  function checkLanguage() {
-    if (activeEditor) {
-      if (currentLanguageId !== activeEditor.document.languageId) {
-        const { includedLanguages, excludedLanguages, ignoreErrorLanguages } = cfg;
-
-        currentLanguageId = activeEditor.document.languageId;
-        doIt = true;
-        if (includedLanguages.length !== 0 && !includedLanguages.includes(currentLanguageId)) {
-          doIt = false;
-        }
-        if (
-          doIt &&
-          excludedLanguages.length !== 0 &&
-          excludedLanguages.includes(currentLanguageId)
-        ) {
-          doIt = false;
-        }
-        skipAllErrors =
-          ignoreErrorLanguages.includes("*") || ignoreErrorLanguages.includes(currentLanguageId);
-      }
-    }
-
-    if (clearMe && !doIt && activeEditor) {
-      // Clear decorations when language switches away
-      const decor: vscode.DecorationOptions[] = [];
-      for (const decorationType of decorationTypes) {
-        activeEditor.setDecorations(decorationType, decor);
-      }
-      clearMe = false;
-    }
-
-    return doIt;
-  }
-
-  function updateDecorations() {
-    if (!activeEditor) {
+  function updateDecorations(editor: vscode.TextEditor) {
+    // The editor may have been closed during the debounce.
+    if (!vscode.window.visibleTextEditors.includes(editor)) {
       return;
     }
-    const editor = activeEditor;
-    const tabSizeRaw = editor.options.tabSize;
-    let tabSize = 4;
-    if (tabSizeRaw !== undefined && tabSizeRaw !== "auto") {
-      tabSize = +tabSizeRaw;
-    }
-
-    const { decorators, errorDecorator, tabmixDecorator } = computeDecorations(editor.document, {
-      tabSize,
-      colorCount: decorationTypes.length,
-      skipAllErrors,
-      ignoreLinePatterns,
-      colorOnWhiteSpaceOnly,
-      hasTabmix: tabmixDecorationType !== null,
-    });
-
-    decorationTypes.forEach((decorationType, index) => {
-      editor.setDecorations(decorationType, decorators[index]);
-    });
-    editor.setDecorations(errorDecorationType, errorDecorator);
-    if (tabmixDecorationType) {
-      editor.setDecorations(tabmixDecorationType, tabmixDecorator);
-    }
-    clearMe = true;
+    const { document } = editor;
+    const opts = buildDecorationsOptions(
+      cfg,
+      document.languageId,
+      resolveTabSize(editor.options.tabSize),
+      types.tabmix !== null,
+    );
+    applyDecorations(editor, types, computeDecorations(document, opts));
+    decorated = true;
   }
 
-  let timeout: ReturnType<typeof setTimeout> | null = null;
-  function triggerUpdateDecorations() {
-    if (timeout) {
+  function refresh(editor: vscode.TextEditor) {
+    if (isLanguageEnabled(editor.document.languageId, cfg)) {
       clearTimeout(timeout);
+      timeout = setTimeout(() => updateDecorations(editor), cfg.updateDelay);
+    } else if (decorated) {
+      // The language of this editor's document changed away from an enabled one.
+      clearDecorations(editor, types);
+      decorated = false;
     }
-    timeout = setTimeout(updateDecorations, cfg.updateDelay);
   }
 
-  if (activeEditor && checkLanguage()) {
-    triggerUpdateDecorations();
+  if (vscode.window.activeTextEditor) {
+    refresh(vscode.window.activeTextEditor);
   }
 
-  vscode.window.onDidChangeActiveTextEditor(
-    (editor) => {
-      activeEditor = editor;
-      if (editor && checkLanguage()) {
-        triggerUpdateDecorations();
+  context.subscriptions.push(
+    vscode.window.onDidChangeActiveTextEditor((editor) => {
+      if (editor) {
+        refresh(editor);
       }
-    },
-    null,
-    context.subscriptions,
-  );
-
-  vscode.workspace.onDidChangeTextDocument(
-    (event) => {
-      if (activeEditor && event.document === activeEditor.document && checkLanguage()) {
-        triggerUpdateDecorations();
+    }),
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      const editor = vscode.window.activeTextEditor;
+      if (editor && event.document === editor.document) {
+        refresh(editor);
       }
-    },
-    null,
-    context.subscriptions,
+    }),
+    // Decoration types are created once at activation, so settings changes
+    // take effect after a window reload.
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration(CONFIG_SECTION)) {
+        void promptReload();
+      }
+    }),
   );
-
-  /**
-   * Listen for configuration change in colorfulIndentation section
-   * When anything changes in the section, show a prompt to reload
-   * VSCode window
-   */
-  vscode.workspace.onDidChangeConfiguration((configChangeEvent) => {
-    if (configChangeEvent.affectsConfiguration("colorfulIndentation")) {
-      const actions = ["Reload now", "Later"];
-
-      vscode.window
-        .showInformationMessage(
-          "The VSCode window needs to reload for the changes to take effect. Would you like to reload the window now?",
-          ...actions,
-        )
-        .then((action) => {
-          if (action === actions[0]) {
-            vscode.commands.executeCommand("workbench.action.reloadWindow");
-          }
-        });
-    }
-  });
 }
