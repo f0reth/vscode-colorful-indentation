@@ -1,9 +1,10 @@
 const esbuild = require("esbuild");
 
-const production = process.argv.includes("--production");
 const bench = process.argv.includes("--bench");
+// Benchmarks measure the same minified output that ships to users.
+const production = process.argv.includes("--production") || bench;
 const test = process.argv.includes("--test");
-const watch = bench || test ? false : process.argv.includes("--watch");
+const watch = process.argv.includes("--watch");
 
 /**
  * @type {import('esbuild').Plugin}
@@ -25,65 +26,67 @@ const esbuildProblemMatcherPlugin = {
   },
 };
 
-async function main() {
-  const ctx = await esbuild.context({
-    entryPoints: ["src/extension.ts"],
-    bundle: true,
-    format: "cjs",
-    minify: production,
-    sourcemap: !production,
-    sourcesContent: false,
-    platform: "node",
-    outfile: "dist/extension.js",
-    external: ["vscode"],
-    logLevel: "silent",
-    plugins: [
-      /* add to the end of plugins array */
-      esbuildProblemMatcherPlugin,
-    ],
-  });
+/** @type {import('esbuild').BuildOptions} */
+const base = {
+  bundle: true,
+  format: "cjs",
+  platform: "node",
+  external: ["vscode"],
+  logLevel: "silent",
+  plugins: [esbuildProblemMatcherPlugin],
+};
+
+/** @type {import('esbuild').BuildOptions} */
+const extension = {
+  ...base,
+  entryPoints: ["src/extension.ts"],
+  outfile: "dist/extension.js",
+  minify: production,
+  sourcemap: !production,
+  sourcesContent: false,
+};
+
+/** @type {import('esbuild').BuildOptions} */
+const benchRunner = {
+  ...base,
+  entryPoints: ["src/test/bench/runner.ts"],
+  outfile: "dist/test/bench/runner.js",
+  minify: true,
+  sourcemap: true,
+};
+
+/** @type {import('esbuild').BuildOptions} */
+const tests = {
+  ...base,
+  entryPoints: ["src/test/unit/**/*.test.ts", "src/test/integration/**/*.test.ts"],
+  outdir: "dist/test",
+  outbase: "src/test",
+  sourcemap: true,
+};
+
+/**
+ * --test builds only the tests (the extension is built by "compile", and
+ * "watch" already watches it); --bench also builds the extension, since the
+ * benchmark has to run against the production bundle.
+ */
+function targets() {
+  if (test) {
+    return [tests];
+  }
+  return bench ? [extension, benchRunner] : [extension];
+}
+
+async function build(options) {
+  const ctx = await esbuild.context(options);
   if (watch) {
     await ctx.watch();
   } else {
     await ctx.rebuild();
     await ctx.dispose();
   }
-
-  if (bench) {
-    const benchCtx = await esbuild.context({
-      entryPoints: ["src/test/bench/runner.ts"],
-      bundle: true,
-      format: "cjs",
-      platform: "node",
-      outfile: "dist/test/bench/runner.js",
-      external: ["vscode"],
-      sourcemap: true,
-      logLevel: "silent",
-      plugins: [esbuildProblemMatcherPlugin],
-    });
-    await benchCtx.rebuild();
-    await benchCtx.dispose();
-  }
-
-  if (test) {
-    const testCtx = await esbuild.context({
-      entryPoints: ["src/test/unit/**/*.test.ts", "src/test/integration/**/*.test.ts"],
-      bundle: true,
-      format: "cjs",
-      platform: "node",
-      outdir: "dist/test",
-      outbase: "src/test",
-      external: ["vscode"],
-      sourcemap: true,
-      logLevel: "silent",
-      plugins: [esbuildProblemMatcherPlugin],
-    });
-    await testCtx.rebuild();
-    await testCtx.dispose();
-  }
 }
 
-main().catch((e) => {
+Promise.all(targets().map(build)).catch((e) => {
   console.error(e);
   process.exit(1);
 });

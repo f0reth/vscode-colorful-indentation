@@ -15,18 +15,19 @@
   "main": "./dist/extension.js",
   "scripts": {
     "vscode:prepublish": "pnpm run package",
-    "compile": "pnpm run check-types && pnpm run lint && node esbuild.js",
+    "check": "pnpm run check-types && pnpm run lint",
+    "compile": "pnpm run check && node esbuild.js",
     "watch": "npm-run-all -p watch:*",
     "watch:esbuild": "node esbuild.js --watch",
     "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
-    "package": "pnpm run check-types && pnpm run lint && node esbuild.js --production",
+    "package": "pnpm run check && node esbuild.js --production",
     "compile-tests": "node esbuild.js --test",
     "watch-tests": "node esbuild.js --test --watch",
-    "pretest": "pnpm run compile-tests && pnpm run compile && pnpm run lint",
+    "pretest": "pnpm run compile-tests && pnpm run compile",
     "check-types": "tsc --noEmit",
     "fmt": "oxfmt",
     "lint": "oxlint --type-aware --type-check",
-    "test": "vscode-test",
+    "test": "vscode-test --label test",
     "bench": "node esbuild.js --bench && vscode-test --config .vscode-test.mjs --label bench"
   },
   "devDependencies": {
