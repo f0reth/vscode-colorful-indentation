@@ -2,7 +2,7 @@
   "name": "vscode-indent-rainbow",
   "displayName": "Colorful Indentation",
   "version": "0.0.2",
-  "description": "",
+  "description": "Colors each indentation level and highlights misaligned or mixed tab/space indentation.",
   "categories": [
     "Other"
   ],
@@ -51,21 +51,21 @@
         "colorfulIndentation.includedLanguages": {
           "type": "array",
           "default": [],
-          "description": "For which languages indent-rainbow should be activated. When empty will use for all languages."
+          "description": "For which languages Colorful Indentation should be activated. When empty will use for all languages."
         },
         "colorfulIndentation.excludedLanguages": {
           "type": "array",
           "default": [
             "plaintext"
           ],
-          "description": "For which languages indent-rainbow should be deactivated. When left empty will ignore."
+          "description": "For which languages Colorful Indentation should be deactivated. When left empty will ignore."
         },
         "colorfulIndentation.ignoreErrorLanguages": {
           "type": "array",
           "default": [
             "markdown"
           ],
-          "description": "For which languages indent-rainbow should skip indent error detection (use '*' to deactivate errors for all languages)."
+          "description": "For which languages Colorful Indentation should skip indent error detection (use '*' to deactivate errors for all languages)."
         },
         "colorfulIndentation.updateDelay": {
           "type": "integer",
