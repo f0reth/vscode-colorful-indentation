@@ -16,3 +16,4 @@ esbuild.js
 pnpm-lock.yaml
 pnpm-workspace.yaml
 bench-results/**
+.github/**
