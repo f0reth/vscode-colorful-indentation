@@ -125,6 +125,7 @@
   "activationEvents": [
     "onLanguage"
   ],
+  "icon": "images/icon.png",
   "engines": {
     "vscode": "^1.120.0"
   }
