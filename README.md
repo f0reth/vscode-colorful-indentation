@@ -1,108 +1,34 @@
 # Colorful Indentation
 
-A VS Code extension that colorizes indentation levels with alternating rainbow colors, making code structure easier to read at a glance.
+インデントレベルを虹色で色分けする VS Code 拡張機能です。コードの構造を一目で把握しやすくなります。
 
-## Features
+## 主な機能
 
-- **Rainbow indentation**: Each indentation level is highlighted with a distinct color
-- **Error detection**: Highlights incorrect indentation (e.g., 3-space indent when tab size is 2)
-- **Tab/space mix detection**: Detects and highlights lines that mix tabs and spaces
-- **Two indicator styles**: Classic (full background) or Light (colored left border)
-- **Per-language control**: Include or exclude specific languages
-- **Fully customizable**: Colors, error colors, update delay, and more
+- **虹色インデント**: 各インデントレベルを異なる色でハイライト表示します。色は `colorfulIndentation.colors` の順に繰り返し使われます。
+- **エラー検出**: タブサイズの倍数になっていない不正なインデントをハイライトします（例: タブサイズが 2 なのに 3 スペースでインデントされている場合）。
+- **タブ/スペース混在検出**: タブとスペースが混在しているインデントを検出してハイライトします（`colorfulIndentation.tabmixColor` を設定した場合）。
+- **2 種類のインジケータースタイル**: クラシック（インデント幅全体を着色）またはライト（左ボーダーのみ着色）を選べます。
+- **言語別制御**: 特定の言語を対象に含めたり除外したりできます。
 
-## Extension Settings
+## 使用方法
 
-| Setting                                            | Default               | Description                                                          |
-| -------------------------------------------------- | --------------------- | -------------------------------------------------------------------- |
-| `colorfulIndentation.colors`                       | 4 RGBA colors         | Array of colors used for indentation levels (cycles through)         |
-| `colorfulIndentation.errorColor`                   | `rgba(128,32,32,0.3)` | Color for incorrect indentation                                      |
-| `colorfulIndentation.tabmixColor`                  | `""`                  | Color for lines that mix tabs and spaces (empty string to disable)   |
-| `colorfulIndentation.indicatorStyle`               | `"classic"`           | `"classic"` (full background) or `"light"` (left border only)        |
-| `colorfulIndentation.lightIndicatorStyleLineWidth` | `1`                   | Border width in pixels when using `light` style                      |
-| `colorfulIndentation.colorOnWhiteSpaceOnly`        | `false`               | When `true`, only colorize whitespace characters                     |
-| `colorfulIndentation.includedLanguages`            | `[]`                  | Languages to activate for (empty = all languages)                    |
-| `colorfulIndentation.excludedLanguages`            | `["plaintext"]`       | Languages to deactivate for                                          |
-| `colorfulIndentation.ignoreErrorLanguages`         | `["markdown"]`        | Languages to skip error highlighting for (`"*"` to disable globally) |
-| `colorfulIndentation.ignoreLinePatterns`           | See below             | RegEx patterns to skip error highlighting on matching lines          |
-| `colorfulIndentation.updateDelay`                  | `100`                 | Delay in milliseconds before updating decorations                    |
+インストールするだけで、開いているエディタのインデントに色が付きます。
 
-Default `ignoreLinePatterns`:
+### インジケータースタイル
+
+- **`classic`**（既定）: インデント幅全体を背景色で塗りつぶします。
+- **`light`**: VS Code 標準のインデントガイドのように、色付きの縦線だけを表示します。線の太さは `colorfulIndentation.lightIndicatorStyleLineWidth` で変更できます。
+
+> **ヒント**: `light` スタイルを使用する場合、VS Code 標準のインデントガイドと重なるため、`"editor.guides.indentation": false` で標準ガイドを無効にすることをお勧めします。
+
+### エラーハイライトの除外
+
+- `colorfulIndentation.ignoreErrorLanguages` に含めた言語では、不正なインデントのハイライトを行いません（`"*"` ですべての言語で無効）。
+- `colorfulIndentation.ignoreLinePatterns` の正規表現にマッチする行は、エラーハイライトの対象外になります。既定値は次のとおりで、ブロックコメントの行（` * ...`）と行コメント（`// ...`）をスキップします。
 
 ```json
 ["/[ \t]* [*]/g", "/[ \t]+[/]{2}/g"]
 ```
-
-These skip block comment lines (`* ...`) and full-line comments (`// ...`).
-
-### Example configuration
-
-```json
-{
-  "colorfulIndentation.colors": [
-    "rgba(255,255,64,0.07)",
-    "rgba(127,255,127,0.07)",
-    "rgba(255,127,255,0.07)",
-    "rgba(79,236,236,0.07)"
-  ],
-  "colorfulIndentation.indicatorStyle": "light",
-  "colorfulIndentation.excludedLanguages": ["plaintext"],
-  "colorfulIndentation.ignoreErrorLanguages": ["markdown"]
-}
-```
-
-> **Tip**: When using `light` style, consider disabling VS Code's built-in indent guides with `"editor.guides.indentation": false` to avoid visual overlap.
-
-## Requirements
-
-- VS Code `^1.120.0`
-
-## Known Issues
-
-- Configuration changes require a window reload to take effect. A prompt is shown automatically when settings are modified.
-
-## Release Notes
-
-See [CHANGELOG.md](./CHANGELOG.md) for the full release history.
-
----
-
-# Colorful Indentation（日本語）
-
-インデントレベルを虹色で色分けするVS Code拡張機能です。コードの構造を一目で把握しやすくなります。
-
-## 機能
-
-- **虹色インデント**: 各インデントレベルを異なる色でハイライト表示
-- **エラー検出**: 不正なインデントをハイライト（例：タブサイズが2なのに3スペースでインデントされている場合）
-- **タブ/スペース混在検出**: タブとスペースが混在している行を検出してハイライト
-- **2種類のインジケータースタイル**: クラシック（背景全体を着色）またはライト（左ボーダーのみ着色）
-- **言語別制御**: 特定の言語を対象に含めたり除外したりできる
-- **完全カスタマイズ可能**: 色、エラー色、更新遅延などを設定可能
-
-## 設定項目
-
-| 設定                                               | デフォルト値          | 説明                                                          |
-| -------------------------------------------------- | --------------------- | ------------------------------------------------------------- |
-| `colorfulIndentation.colors`                       | 4種類のRGBA色         | インデントレベルに使用する色の配列（ループして使用）          |
-| `colorfulIndentation.errorColor`                   | `rgba(128,32,32,0.3)` | 不正なインデントの色                                          |
-| `colorfulIndentation.tabmixColor`                  | `""`                  | タブとスペースが混在している行の色（無効にするには空文字列）  |
-| `colorfulIndentation.indicatorStyle`               | `"classic"`           | `"classic"`（背景全体）または `"light"`（左ボーダーのみ）     |
-| `colorfulIndentation.lightIndicatorStyleLineWidth` | `1`                   | `light`スタイル使用時のボーダー幅（ピクセル）                 |
-| `colorfulIndentation.colorOnWhiteSpaceOnly`        | `false`               | `true`にすると空白文字のみを着色                              |
-| `colorfulIndentation.includedLanguages`            | `[]`                  | 有効にする言語（空の場合はすべての言語）                      |
-| `colorfulIndentation.excludedLanguages`            | `["plaintext"]`       | 無効にする言語                                                |
-| `colorfulIndentation.ignoreErrorLanguages`         | `["markdown"]`        | エラーハイライトをスキップする言語（`"*"`でグローバルに無効） |
-| `colorfulIndentation.ignoreLinePatterns`           | 下記参照              | エラーハイライトをスキップする行のRegExパターン               |
-| `colorfulIndentation.updateDelay`                  | `100`                 | デコレーションを更新するまでの遅延時間（ミリ秒）              |
-
-デフォルトの `ignoreLinePatterns`:
-
-```json
-["/[ \t]* [*]/g", "/[ \t]+[/]{2}/g"]
-```
-
-ブロックコメント行（`* ...`）と行コメント（`// ...`）をスキップします。
 
 ### 設定例
 
@@ -120,7 +46,23 @@ See [CHANGELOG.md](./CHANGELOG.md) for the full release history.
 }
 ```
 
-> **ヒント**: `light`スタイルを使用する場合、VS Codeの標準インデントガイドと重なるため、`"editor.guides.indentation": false`で標準ガイドを無効にすることをお勧めします。
+## 設定
+
+VS Code の設定画面 (`Ctrl+,`) から、表示のカスタマイズが可能です。色には hex・rgb・rgba などの Web で使える形式を指定できます。
+
+| 設定                                               | 既定値                | 説明                                                                                                                                            |
+| -------------------------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `colorfulIndentation.colors`                       | 4 種類の RGBA 色      | インデントレベルに使用する色の配列。任意の個数を指定でき、順に繰り返し使われます。                                                              |
+| `colorfulIndentation.errorColor`                   | `rgba(128,32,32,0.3)` | 不正なインデントの色。                                                                                                                          |
+| `colorfulIndentation.tabmixColor`                  | `""`                  | タブとスペースが混在しているインデントの色。空文字列の場合は混在の検出を行いません。                                                            |
+| `colorfulIndentation.indicatorStyle`               | `classic`             | `classic`: インデント幅全体を着色、`light`: 左ボーダーのみ着色。                                                                                |
+| `colorfulIndentation.lightIndicatorStyleLineWidth` | `1`                   | `light` スタイル使用時のボーダー幅（ピクセル）。                                                                                                |
+| `colorfulIndentation.colorOnWhiteSpaceOnly`        | `false`               | `false` の場合、行頭の空白の後に続く文字も含めてタブサイズの倍数の幅まで着色します。`true` にすると空白文字（スペース・タブ）のみを着色します。 |
+| `colorfulIndentation.includedLanguages`            | `[]`                  | 有効にする言語 ID の配列。空の場合はすべての言語で有効です。                                                                                    |
+| `colorfulIndentation.excludedLanguages`            | `["plaintext"]`       | 無効にする言語 ID の配列。                                                                                                                      |
+| `colorfulIndentation.ignoreErrorLanguages`         | `["markdown"]`        | 不正なインデントのハイライトを行わない言語 ID の配列（`"*"` ですべての言語）。                                                                  |
+| `colorfulIndentation.ignoreLinePatterns`           | 上記参照              | エラーハイライトの対象外にする行の正規表現パターンの配列（`"/pattern/flags"` 形式も可）。                                                       |
+| `colorfulIndentation.updateDelay`                  | `100`                 | 編集してからデコレーションを更新するまでの遅延時間（ミリ秒）。                                                                                  |
 
 ## 動作要件
 

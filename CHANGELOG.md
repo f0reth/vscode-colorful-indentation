@@ -1,34 +1,40 @@
-# Changelog
+# Change Log
+
+## [Unreleased]
+
+### Fixed
+
+- **ignoreLinePatterns によるフリーズ**: `g` フラグのないパターン（例: `"/foo/"`）や空文字列にマッチするパターン（例: `"/^/gm"`）を指定すると、無限ループで拡張機能ホストが応答しなくなる問題を修正しました。
+- **言語切り替え時の装飾の消し残し**: 対象外の言語に切り替えたとき、エラー色とタブミックス色のハイライトが消えずに残る問題を修正しました。
+- **別エディタへの誤った装飾**: 更新待ち（`updateDelay`）の間に別のエディタへ切り替えると、対象外の言語のエディタに装飾が付くことがある問題を修正しました。
+- **`colors` が空のときのエラー**: `colorfulIndentation.colors` に空配列を指定すると例外が発生する問題を修正しました。空の場合は虹色を表示せず、エラーとタブミックスのハイライトだけを行います。
+- **リソースの解放**: 拡張機能の終了時に、装飾タイプ・イベントリスナー・更新タイマーが解放されるようになりました。
+
+### Changed
+
+- 設定の説明文に残っていた旧名称（indent-rainbow）を「Colorful Indentation」に修正しました。
+- `computeDecorations` の処理を見直し、装飾の計算を高速化しました。
+
+## [0.1.0] - 2026-12-12
+
+### Added
+
+- **拡張機能アイコン**: Marketplace 用のアイコンを追加しました。
+
+### Changed
+
+- README を日本語のみに統一し、インジケータースタイル・エラーハイライトの除外方法・全設定項目を記載しました。
+- CHANGELOG を日本語のみに統一しました。
 
 ## [0.0.2]
 
-### Bug Fixes
-
-- **Tabmix highlighting**: Mixed tab+space indentation is now correctly highlighted with the tabmix color instead of the error color.
-- **Tabmix decoration range**: The tabmix indicator now covers the entire mixed-indent area as a single continuous highlight instead of being split into separate segments.
-- **Indentation width**: When `colorOnWhiteSpaceOnly` is disabled, indentation colors now correctly extend to the full tab stop width.
-
-### Documentation
-
-- **README corrections**: The README now uses the correct extension name "Colorful Indentation" and the correct setting prefix `colorfulIndentation.*` (previously showed incorrect `indentRainbow.*` names). Default values for `errorColor` and `tabmixColor` are also corrected.
-
-## [0.0.1]
-
-Initial release.
-
----
-
-# 変更履歴
-
-## [0.0.2]
-
-### バグ修正
+### Fixed
 
 - **タブミックスのハイライト**: スペースとタブが混在するインデントが、エラー色ではなくタブミックス色で正しくハイライトされるようになりました。
 - **タブミックスの装飾範囲**: タブミックスのインジケーターが複数のセグメントに分割されず、混在インデント領域全体を1つの連続したハイライトで表示するようになりました。
 - **インデント幅の修正**: `colorOnWhiteSpaceOnly` が無効な場合、インデントの色がタブストップの幅全体に正しく適用されるようになりました。
 
-### ドキュメント
+### Changed
 
 - **READMEの修正**: READMEに記載されている拡張機能名が「Colorful Indentation」に、設定名のプレフィックスが `colorfulIndentation.*` に修正されました（以前は誤って `indentRainbow.*` と記載されていました）。また、`errorColor` および `tabmixColor` のデフォルト値も正しい値に修正されました。
 
