@@ -1,7 +1,7 @@
 {
   "name": "vscode-indent-rainbow",
   "displayName": "Colorful Indentation",
-  "version": "0.0.2",
+  "version": "1.0.0",
   "description": "Colors each indentation level and highlights misaligned or mixed tab/space indentation.",
   "categories": [
     "Other"
