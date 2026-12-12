@@ -1,8 +1,13 @@
+import { execSync } from "node:child_process";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
+
+import * as vscode from "vscode";
 
 export interface BenchResult {
   label: string;
+  median: number;
   avg: number;
   min: number;
   max: number;
@@ -10,79 +15,101 @@ export interface BenchResult {
   iterations: number;
 }
 
-export async function measure(
-  label: string,
-  fn: () => Promise<void> | void,
-  iterations = 100,
-): Promise<BenchResult> {
-  for (let i = 0; i < 10; i++) {
-    await fn();
-  }
+interface BenchEnv {
+  timestamp: string;
+  commit: string;
+  vscode: string;
+  electron: string;
+  node: string;
+  platform: string;
+  cpu: string;
+}
 
+const PROJECT_ROOT = path.resolve(__dirname, "../../..");
+
+/** Keeps the last return value reachable so the measured call cannot be optimized away. */
+export let blackhole: unknown;
+
+/** Nearest-rank percentile of an ascending-sorted array. */
+function percentile(sorted: number[], p: number): number {
+  return sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)];
+}
+
+export async function measure<T>(
+  label: string,
+  fn: () => T | Promise<T>,
+  { iterations = 100, warmup = 10 } = {},
+): Promise<BenchResult> {
+  // Await only real promises: awaiting a sync result would add a microtask
+  // tick to every sample.
   const times: number[] = [];
-  for (let i = 0; i < iterations; i++) {
+  for (let i = 0; i < warmup + iterations; i++) {
     const start = performance.now();
-    await fn();
-    times.push(performance.now() - start);
+    const r = fn();
+    blackhole = r instanceof Promise ? await r : r;
+    if (i >= warmup) {
+      times.push(performance.now() - start);
+    }
   }
 
   times.sort((a, b) => a - b);
   const avg = times.reduce((s, v) => s + v, 0) / times.length;
-  const [min] = times;
-  const max = times[times.length - 1];
-  const p95 = times[Math.floor(times.length * 0.95)];
-
-  const result: BenchResult = { label, avg, min, max, p95, iterations };
-  console.log(
-    `[bench] ${label}: avg=${avg.toFixed(3)}ms min=${min.toFixed(3)}ms max=${max.toFixed(3)}ms p95=${p95.toFixed(3)}ms (${iterations} iters)`,
-  );
-  return result;
+  return {
+    label,
+    median: percentile(times, 0.5),
+    avg,
+    min: times[0],
+    max: times[times.length - 1],
+    p95: percentile(times, 0.95),
+    iterations,
+  };
 }
 
-function buildMarkdown(results: BenchResult[]): string {
-  const timestamp = new Date().toISOString();
-  const header = `# Benchmark Results\n\n_Generated: ${timestamp}_\n\n`;
-  const tableHeader =
-    "| Label | avg (ms) | min (ms) | max (ms) | p95 (ms) | iters |\n" +
-    "| --- | ---: | ---: | ---: | ---: | ---: |\n";
-  const rows = results
-    .map(
-      (r) =>
-        `| ${r.label} | ${r.avg.toFixed(3)} | ${r.min.toFixed(3)} | ${r.max.toFixed(3)} | ${r.p95.toFixed(3)} | ${r.iterations} |`,
-    )
-    .join("\n");
-  return `${header}${tableHeader}${rows}\n`;
+function git(args: string): string {
+  try {
+    return execSync(`git ${args}`, { cwd: PROJECT_ROOT, encoding: "utf8" }).trim();
+  } catch {
+    return "";
+  }
 }
 
-export function printResults(results: BenchResult[], name: string) {
-  const COL = 52;
-  console.log("\n=== Benchmark Results ===");
+function collectEnv(): BenchEnv {
+  const commit = git("rev-parse --short HEAD") || "unknown";
+  const dirty = git("status --porcelain") === "" ? "" : "-dirty";
+  return {
+    timestamp: new Date().toISOString(),
+    commit: `${commit}${dirty}`,
+    vscode: vscode.version,
+    electron: process.versions["electron"] ?? "unknown",
+    node: process.versions.node,
+    platform: `${os.platform()} ${os.release()} ${os.arch()}`,
+    cpu: os.cpus()[0]?.model ?? "unknown",
+  };
+}
+
+export function writeResults(results: BenchResult[]): void {
+  const env = collectEnv();
+  const COL = 56;
+  const cols = ["median", "avg", "min", "max", "p95"] as const;
+
+  console.log("\n=== Benchmark Results (ms) ===");
   console.log(
-    `${"Label".padEnd(COL)} ${"avg(ms)".padStart(10)} ${"min(ms)".padStart(10)} ${"max(ms)".padStart(10)} ${"p95(ms)".padStart(10)}`,
+    `commit ${env.commit} | VS Code ${env.vscode} | Node ${env.node} | ${env.platform} | ${env.cpu}`,
   );
-  console.log("-".repeat(COL + 44));
+  console.log(
+    `${"Label".padEnd(COL)}${cols.map((c) => c.padStart(10)).join("")}${"iters".padStart(7)}`,
+  );
+  console.log("-".repeat(COL + 57));
   for (const r of results) {
     console.log(
-      `${r.label.padEnd(COL)} ${r.avg.toFixed(3).padStart(10)} ${r.min.toFixed(3).padStart(10)} ${r.max.toFixed(3).padStart(10)} ${r.p95.toFixed(3).padStart(10)}`,
+      `${r.label.padEnd(COL)}${cols.map((c) => r[c].toFixed(3).padStart(10)).join("")}${String(r.iterations).padStart(7)}`,
     );
   }
-  console.log("=".repeat(COL + 44));
 
-  const projectRoot = path.resolve(__dirname, "../../..");
-  const outDir = path.join(projectRoot, "bench-results");
+  const outDir = path.join(PROJECT_ROOT, "bench-results");
   fs.mkdirSync(outDir, { recursive: true });
-
-  const timestamp = new Date().toISOString().replace(/:/g, "-").replace(/\..+/, "");
-  const baseName = `${timestamp}-${name}`;
-
-  if (process.env["BENCH_JSON"] === "1") {
-    const outPath = path.join(outDir, `${baseName}.json`);
-    fs.writeFileSync(outPath, JSON.stringify(results, null, 2));
-    console.log(`\n[bench] Results saved to ${outPath}`);
-  }
-
-  const md = buildMarkdown(results);
-  const mdPath = path.join(outDir, `${baseName}.md`);
-  fs.writeFileSync(mdPath, md);
-  console.log(`[bench] Markdown results saved to ${mdPath}`);
+  const stamp = env.timestamp.replace(/:/g, "-").replace(/\..+/, "");
+  const outPath = path.join(outDir, `${stamp}.json`);
+  fs.writeFileSync(outPath, JSON.stringify({ env, results }, null, 2));
+  console.log(`\n[bench] Results saved to ${outPath}`);
 }
